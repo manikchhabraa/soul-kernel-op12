@@ -14,6 +14,8 @@ on:
 
 env:
   KERNEL_REPO: "https://github.com/crdroidandroid/android_kernel_oneplus_sm8650.git"
+  MODULES_REPO: "https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-modules.git"
+  DEVICETREES_REPO: "https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-devicetrees.git"
   KERNEL_BRANCH: "17.0"
   KERNEL_COMMIT: "4091cd2fbe730d381ea79bfa5506c83fbaf464c5"
   CLANG_VERSION: "r487747c"
@@ -61,16 +63,18 @@ jobs:
             ccache-sm8650-${{ inputs.stage || 'optimized' }}-
             ccache-sm8650-
 
-      - name: Shallow-clone crDroid sm8650 17.0 kernel (@ 4091cd2fbe73)
+      - name: Shallow-clone crDroid sm8650 17.0 kernel + sibling modules & devicetrees
         run: |
-          git clone --depth=1 --branch "$KERNEL_BRANCH" "$KERNEL_REPO" kernel
-          cd kernel
-          git rev-parse HEAD
+          mkdir -p kernel/oneplus
+          git clone --depth=1 --branch "$KERNEL_BRANCH" "$KERNEL_REPO" kernel/oneplus/sm8650
+          git clone --depth=1 --branch "$KERNEL_BRANCH" "$MODULES_REPO" kernel/oneplus/sm8650-modules
+          git clone --depth=1 --branch "$KERNEL_BRANCH" "$DEVICETREES_REPO" kernel/oneplus/sm8650-devicetrees
+          git -C kernel/oneplus/sm8650 rev-parse HEAD
 
       - name: Apply SoulKernel KMI-safe patches (Stage 1)
         if: ${{ (inputs.stage || 'optimized') == 'optimized' }}
         run: |
-          python3 scripts/apply_soul_patches.py kernel
+          python3 scripts/apply_soul_patches.py kernel/oneplus/sm8650
 
       - name: Configure & Build GKI 6.1.182 Image
         run: |
@@ -78,7 +82,7 @@ jobs:
           export CCACHE_DIR="$HOME/.ccache"
           ccache -M 2G
 
-          cd kernel
+          cd kernel/oneplus/sm8650
           MAKE_ARGS=(
             O=out
             ARCH=arm64
@@ -95,7 +99,7 @@ jobs:
           make "${MAKE_ARGS[@]}" gki_defconfig vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.config
 
           if [ "${{ inputs.stage || 'optimized' }}" = "optimized" ]; then
-            ./scripts/kconfig/merge_config.sh -m -O out out/.config ../configs/soul_waffle.fragment
+            ./scripts/kconfig/merge_config.sh -m -O out out/.config ../../../configs/soul_waffle.fragment
           fi
 
           # Ensure exact vermagic (no dirty '+' suffix) & keep KMI MODVERSIONS intact
@@ -116,7 +120,7 @@ jobs:
           git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
           rm -rf ak3/.git ak3/README.md ak3/ramdisk ak3/patch ak3/modules
           cp anykernel3/anykernel.sh ak3/anykernel.sh
-          cp kernel/out/arch/arm64/boot/Image ak3/Image
+          cp kernel/oneplus/sm8650/out/arch/arm64/boot/Image ak3/Image
           STAGE="${{ inputs.stage || 'optimized' }}"
           ZIP_NAME="SoulKernel-waffle-${STAGE}-$(date +%Y%m%d).zip"
           (cd ak3 && zip -r9 "../${ZIP_NAME}" .)
