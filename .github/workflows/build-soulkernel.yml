@@ -1,0 +1,131 @@
+name: Build SoulKernel (OnePlus 12 waffle)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: "Build stage: 'parity' (unpatched smoke test) or 'optimized' (SoulKernel patches)"
+        required: true
+        default: "optimized"
+        type: choice
+        options:
+          - optimized
+          - parity
+
+env:
+  KERNEL_REPO: "https://github.com/crdroidandroid/android_kernel_oneplus_sm8650.git"
+  KERNEL_BRANCH: "17.0"
+  KERNEL_COMMIT: "4091cd2fbe730d381ea79bfa5506c83fbaf464c5"
+  CLANG_VERSION: "r487747c"
+  LOCALVERSION_STR: "-g4091cd2fbe73"
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Maximize runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout builder repo
+        uses: actions/checkout@v4
+
+      - name: Install Linux kernel build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bc bison flex cpio libssl-dev libelf-dev python3 zip ccache zstd lz4
+
+      - name: Cache AOSP Prebuilt Clang
+        id: cache-clang
+        uses: actions/cache@v4
+        with:
+          path: ~/clang
+          key: aosp-clang-${{ env.CLANG_VERSION }}-linux-x86
+
+      - name: Download AOSP Prebuilt Clang (${{ env.CLANG_VERSION }})
+        if: steps.cache-clang.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/clang
+          curl -fSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/main/clang-${CLANG_VERSION}.tar.gz" -o /tmp/clang.tar.gz
+          tar -xzf /tmp/clang.tar.gz -C ~/clang
+          rm -f /tmp/clang.tar.gz
+          ~/clang/bin/clang --version
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-sm8650-${{ inputs.stage || 'optimized' }}-${{ github.sha }}
+          restore-keys: |
+            ccache-sm8650-${{ inputs.stage || 'optimized' }}-
+            ccache-sm8650-
+
+      - name: Shallow-clone crDroid sm8650 17.0 kernel (@ 4091cd2fbe73)
+        run: |
+          git clone --depth=1 --branch "$KERNEL_BRANCH" "$KERNEL_REPO" kernel
+          cd kernel
+          git rev-parse HEAD
+
+      - name: Apply SoulKernel KMI-safe patches (Stage 1)
+        if: ${{ (inputs.stage || 'optimized') == 'optimized' }}
+        run: |
+          python3 scripts/apply_soul_patches.py kernel
+
+      - name: Configure & Build GKI 6.1.182 Image
+        run: |
+          export PATH="$HOME/clang/bin:$PATH"
+          export CCACHE_DIR="$HOME/.ccache"
+          ccache -M 2G
+
+          cd kernel
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            LLVM=1
+            LLVM_IAS=1
+            CC="ccache clang"
+            CROSS_COMPILE=aarch64-linux-gnu-
+            CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
+            KCFLAGS="-D__ANDROID_COMMON_KERNEL__"
+            LOCALVERSION="$LOCALVERSION_STR"
+          )
+
+          # Merge crDroid's exact 3-layer sm8650 GKI config
+          make "${MAKE_ARGS[@]}" gki_defconfig vendor/pineapple_GKI.config vendor/oplus/pineapple_GKI.config
+
+          if [ "${{ inputs.stage || 'optimized' }}" = "optimized" ]; then
+            ./scripts/kconfig/merge_config.sh -m -O out out/.config ../configs/soul_waffle.fragment
+          fi
+
+          # Ensure exact vermagic (no dirty '+' suffix) & keep KMI MODVERSIONS intact
+          ./scripts/config --file out/.config \
+            --disable LOCALVERSION_AUTO \
+            --set-str LOCALVERSION "$LOCALVERSION_STR" \
+            --enable MODVERSIONS
+
+          make "${MAKE_ARGS[@]}" olddefconfig
+          make -j"$(nproc)" "${MAKE_ARGS[@]}" Image
+
+          ls -lh out/arch/arm64/boot/Image
+          strings out/arch/arm64/boot/Image | grep -E "^Linux version 6\.1\." | head -n 3
+          ccache -s
+
+      - name: Package AnyKernel3 Flashable Zip
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git ak3
+          rm -rf ak3/.git ak3/README.md ak3/ramdisk ak3/patch ak3/modules
+          cp anykernel3/anykernel.sh ak3/anykernel.sh
+          cp kernel/out/arch/arm64/boot/Image ak3/Image
+          STAGE="${{ inputs.stage || 'optimized' }}"
+          ZIP_NAME="SoulKernel-waffle-${STAGE}-$(date +%Y%m%d).zip"
+          (cd ak3 && zip -r9 "../${ZIP_NAME}" .)
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+          ls -lh "${ZIP_NAME}"
+
+      - name: Upload AnyKernel3 Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_NAME }}
+          retention-days: 30

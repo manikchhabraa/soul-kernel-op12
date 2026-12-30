@@ -1,0 +1,12 @@
+# SoulKernel KMI-Safe Optimization Fragment for OnePlus 12 (waffle / sm8650)
+# Only toggles options that do NOT alter exported GKI 6.1 KMI struct layouts or CRCs.
+
+# TCP BBR congestion control (snappier throughput on 5G & Wi-Fi)
+CONFIG_TCP_CONG_ADVANCED=y
+CONFIG_TCP_CONG_BBR=y
+CONFIG_DEFAULT_BBR=y
+CONFIG_DEFAULT_TCP_CONG="bbr"
+CONFIG_NET_SCH_FQ=y
+
+# Keep exact vermagic matching crDroid 17.0 6.1.182-g4091cd2fbe73
+# CONFIG_LOCALVERSION_AUTO is not set
