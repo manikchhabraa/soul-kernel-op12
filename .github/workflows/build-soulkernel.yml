@@ -101,7 +101,10 @@ jobs:
             ./scripts/kconfig/merge_config.sh -m -O out out/.config ../../../configs/soul_waffle.fragment
           fi
 
-          # Ensure exact vermagic (no dirty '+' suffix) & keep KMI MODVERSIONS intact
+          # Suppress git '+' / '-dirty' suffix so vermagic matches crDroid 6.1.182-g4091cd2fbe73 exactly
+          : > .scmversion
+
+          # Ensure exact vermagic & keep KMI MODVERSIONS intact
           ./scripts/config --file out/.config \
             --disable LOCALVERSION_AUTO \
             --set-str LOCALVERSION "$LOCALVERSION_STR" \
