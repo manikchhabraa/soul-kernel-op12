@@ -105,13 +105,17 @@ jobs:
           # Suppress git '+' / '-dirty' suffix so vermagic matches crDroid 6.1.182-g4091cd2fbe73 exactly
           : > .scmversion
 
-          # Ensure exact vermagic & keep KMI MODVERSIONS intact
+          # Ensure exact vermagic, keep KMI MODVERSIONS intact, and disable GKI
+          # MODULE_SIG_PROTECT so crDroid's pre-signed /system_dlkm modules load
+          # without -EACCES (keep CONFIG_MODULE_SIG=y to preserve struct module KMI)
           ./scripts/config --file out/.config \
             --disable LOCALVERSION_AUTO \
             --set-str LOCALVERSION "$LOCALVERSION_STR" \
-            --enable MODVERSIONS
+            --enable MODVERSIONS \
+            --disable MODULE_SIG_PROTECT
 
           make "${MAKE_ARGS[@]}" olddefconfig
+          grep -E "CONFIG_MODULE_SIG" out/.config || true
           make -j"$(nproc)" "${MAKE_ARGS[@]}" Image
 
           ls -lh out/arch/arm64/boot/Image
