@@ -18,7 +18,8 @@ env:
   DEVICETREES_REPO: "https://github.com/crdroidandroid/android_kernel_oneplus_sm8650-devicetrees.git"
   KERNEL_BRANCH: "17.0"
   KERNEL_COMMIT: "4091cd2fbe730d381ea79bfa5506c83fbaf464c5"
-  CLANG_VERSION: "r487747c"
+  CLANG_VERSION: "r596125"
+  CLANG_REF: "refs/tags/android-17.0.0_r1"
   LOCALVERSION_STR: "-g4091cd2fbe73"
 
 jobs:
@@ -49,7 +50,7 @@ jobs:
         if: steps.cache-clang.outputs.cache-hit != 'true'
         run: |
           mkdir -p ~/clang
-          curl -fSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android14-release/clang-${CLANG_VERSION}.tar.gz" -o /tmp/clang.tar.gz
+          curl -fSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/${CLANG_REF}/clang-${CLANG_VERSION}.tar.gz" -o /tmp/clang.tar.gz
           tar -xzf /tmp/clang.tar.gz -C ~/clang
           rm -f /tmp/clang.tar.gz
           ~/clang/bin/clang --version
