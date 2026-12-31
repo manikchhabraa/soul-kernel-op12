@@ -92,7 +92,6 @@ jobs:
             CROSS_COMPILE=aarch64-linux-gnu-
             CROSS_COMPILE_COMPAT=arm-linux-gnueabi-
             KCFLAGS="-D__ANDROID_COMMON_KERNEL__"
-            LOCALVERSION="$LOCALVERSION_STR"
           )
 
           # Merge crDroid's exact 3-layer sm8650 GKI config
@@ -112,7 +111,9 @@ jobs:
           make -j"$(nproc)" "${MAKE_ARGS[@]}" Image
 
           ls -lh out/arch/arm64/boot/Image
-          strings out/arch/arm64/boot/Image | grep -E "^Linux version 6\.1\." | head -n 3
+          BANNER=$(strings out/arch/arm64/boot/Image | grep -E "^Linux version 6\.1\." | tail -n 1)
+          echo "BANNER=$BANNER"
+          echo "$BANNER" | grep -q "^Linux version 6\.1\.182-g4091cd2fbe73 " || { echo "ERROR: vermagic mismatch!"; exit 1; }
           ccache -s
 
       - name: Package AnyKernel3 Flashable Zip
